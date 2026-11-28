@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: walkthru-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: walkthru-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FREE_CREDITS
+        value: "3"
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: CAPTION_MODEL
+        value: claude-opus-5-5
+
+databases:
+  - name: walkthru-db
+    databaseName: walkthru
+    plan: free
