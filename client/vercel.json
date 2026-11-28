@@ -1,8 +1,6 @@
 {
   "framework": "vite",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://walkthru-api.onrender.com/api/:path*" },
-    { "source": "/uploads/:path*", "destination": "https://walkthru-api.onrender.com/uploads/:path*" },
-    { "source": "/((?!assets/).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|api/|uploads/).*)", "destination": "/index.html" }
   ]
 }
