@@ -55,7 +55,7 @@ export default function NewVideo() {
 
       <section className="mt-10">
         {step === 0 && <><h2 className="mb-1 text-2xl font-medium">Add the listing photos</h2><p className="mb-5 text-muted-foreground">Put your best shot first. It opens the video with the price and title.</p><PhotoEditor photos={photos} onChange={setPhotos} max={meta?.maxPhotos || 25} /></>}
-        {step === 1 && <><h2 className="mb-1 text-2xl font-medium">Listing details</h2><p className="mb-6 text-muted-foreground">Everything is optional except the title. Leave out anything you don’t want shown.</p><DetailsForm d={details} onChange={setDetails} /></>}
+        {step === 1 && <><h2 className="mb-1 text-2xl font-medium">Listing details</h2><p className="mb-6 text-muted-foreground">Everything is optional except the title. Leave out anything you don’t want shown.</p><DetailsForm d={details} onChange={setDetails} photos={photos} /></>}
         {step === 2 && <><h2 className="mb-1 text-2xl font-medium">Style and music</h2><p className="mb-6 text-muted-foreground">You can change these later and render again.</p><StyleForm s={style} onChange={setStyle} meta={meta} /></>}
         {step === 3 && (
           <>

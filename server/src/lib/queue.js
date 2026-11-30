@@ -57,7 +57,7 @@ async function runOne(job) {
     await q("UPDATE renders SET status = 'ready', progress = 1, path = $1, poster = $2, size = $3, duration = $4, finished_at = now() WHERE id = $5",
       [rel, rel.replace(/\.mp4$/, '.jpg'), out.size, out.duration, job.id])
   } catch (e) {
-    console.error('render failed', job.id, e.message)
+    console.error('render failed', job.id, e.message || e.stack || e)
     await q("UPDATE renders SET status = 'failed', error = $1, finished_at = now() WHERE id = $2", [friendly(e), job.id])
     await refund(job.user_id, job.cost, `Refund: video render #${job.id} failed`)
   } finally { live.delete(job.id) }

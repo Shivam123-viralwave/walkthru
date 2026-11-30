@@ -185,9 +185,17 @@ export async function prepareStills(o) {
 
 function prepInChild(o) {
   return new Promise((resolve, reject) => {
-    const child = fork(new URL('./prep-worker.js', import.meta.url), { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] })
+    const child = fork(new URL('./prep-worker.js', import.meta.url), {
+      stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+      execArgv: [], // never inherit `node --watch` etc. from the parent
+      env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'WATCH_REPORT_DEPENDENCIES')),
+    })
     let done = false
-    child.on('message', (m) => { done = true; m.ok ? resolve(m.result) : reject(new Error(m.error)) })
+    child.on('message', (m) => {
+      if (!m || typeof m !== 'object' || !('ok' in m)) return // e.g. node --watch dependency reports
+      done = true
+      m.ok ? resolve(m.result) : reject(new Error(m.error || 'Photo preparation failed'))
+    })
     child.on('error', reject)
     child.on('exit', (code) => { if (!done) reject(new Error(`Photo preparation stopped (exit ${code})`)) })
     child.send(o)

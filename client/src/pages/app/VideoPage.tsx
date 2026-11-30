@@ -32,12 +32,13 @@ export default function VideoPage() {
   const [caption, setCaption] = useState('')
   const [saving, setSaving] = useState(false)
   const [writing, setWriting] = useState(false)
+  const [lang, setLang] = useState(() => { try { return localStorage.getItem('walkthru_caption_lang') || 'en' } catch { return 'en' } })
   const [confirmDel, setConfirmDel] = useState(false)
 
   const hydrate = useCallback((x: Video, resetEdits: boolean) => {
     setV(x)
     if (resetEdits) {
-      setPhotos(x.photos.map((p) => ({ assetId: p.assetId, caption: p.caption, thumb: p.thumb })))
+      setPhotos(x.photos.map((p) => ({ assetId: p.assetId, caption: p.caption, thumb: p.thumb, ai: p.ai, checks: p.checks, phash: p.phash })))
       setDetails({ title: x.title, price: x.price || '', location: x.location || '', beds: x.beds || '', baths: x.baths || '', area: x.area || '', highlights: x.highlights || '' })
       setStyle({ template: x.template, seconds: x.seconds, transition: x.transition, music: x.music, captions: x.captions })
       setCaption(x.caption || '')
@@ -104,7 +105,7 @@ export default function VideoPage() {
   }
   const writeCaption = async (tone: string) => {
     setWriting(true)
-    try { const d = await api<{ caption: string }>(`/videos/${v.id}/caption`, { method: 'POST', body: { tone } }); setCaption(d.caption); saveCaption(d.caption) }
+    try { const d = await api<{ caption: string }>(`/videos/${v.id}/caption`, { method: 'POST', body: { tone, lang } }); setCaption(d.caption); saveCaption(d.caption) }
     catch (e) { toast.error((e as Error).message) } finally { setWriting(false) }
   }
   const sendFile = async (r: Render) => {
@@ -193,12 +194,20 @@ export default function VideoPage() {
               <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-medium">Caption</h2>
                 <Button variant="ghost" size="sm" onClick={() => copy(text, 'Caption and link')}><Copy /> Copy</Button></div>
               <Textarea value={caption} onChange={(e) => setCaption(e.target.value)} onBlur={() => caption !== (v.caption || '') && saveCaption(caption)} rows={7} maxLength={2000} placeholder="Write what goes with the video, or let Walkthru write it from your listing details." className="mt-3" aria-label="Caption" />
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 {[['friendly', 'Write a friendly caption'], ['premium', 'Premium'], ['short', 'Short']].map(([t, l]) => (
-                  <Button key={t} variant="outline" size="sm" className="rounded-lg" disabled={!meta?.captionAI || writing} onClick={() => writeCaption(t)}>{writing ? <Loader2 className="animate-spin" /> : t === 'friendly' && <Sparkles />}{l}</Button>
+                  <Button key={t} variant="outline" size="sm" className="h-9 rounded-lg" disabled={!meta?.ai || writing} onClick={() => writeCaption(t)}>{writing ? <Loader2 className="animate-spin" /> : t === 'friendly' && <Sparkles />}{l}</Button>
                 ))}
+                {meta?.ai && (meta.languages?.length ?? 0) > 1 && (
+                  <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">Language
+                    <select value={lang} onChange={(e) => { setLang(e.target.value); try { localStorage.setItem('walkthru_caption_lang', e.target.value) } catch { /* ignore */ } }}
+                      className="h-9 rounded-lg border border-input bg-card px-2 text-sm text-foreground" aria-label="Caption language">
+                      {meta.languages.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                    </select>
+                  </label>
+                )}
               </div>
-              {meta && !meta.captionAI && <p className="mt-2 text-xs text-muted-foreground">AI captions are off: the server has no Claude API key yet. You can still write your own; the share link is added automatically.</p>}
+              {meta && !meta.ai && <p className="mt-2 text-xs text-muted-foreground">AI captions are off: the server has no DeepSeek API key yet. You can still write your own; the share link is added automatically.</p>}
             </section>
 
             <section className="rounded-[20px] border border-border bg-card p-5">
@@ -233,7 +242,7 @@ export default function VideoPage() {
 
           <TabsContent value="edit" className="mt-5 space-y-8">
             <section><h2 className="mb-3 text-lg font-medium">Photos</h2><PhotoEditor photos={photos} onChange={setPhotos} max={meta?.maxPhotos || 25} /></section>
-            <section><h2 className="mb-3 text-lg font-medium">Details</h2><DetailsForm d={details} onChange={setDetails} /></section>
+            <section><h2 className="mb-3 text-lg font-medium">Details</h2><DetailsForm d={details} onChange={setDetails} photos={photos} /></section>
             <section><h2 className="mb-3 text-lg font-medium">Style</h2><StyleForm s={style} onChange={setStyle} meta={meta} /></section>
             <div className="sticky bottom-0 -mx-1 flex flex-wrap gap-2 border-t border-border bg-background/95 px-1 py-4 backdrop-blur">
               <Button variant="outline" className="h-11 rounded-xl" disabled={saving || !dirtyContent} onClick={() => save()}>Save changes</Button>

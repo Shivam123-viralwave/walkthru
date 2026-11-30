@@ -1,7 +1,6 @@
 import { Router } from 'express'
 import crypto from 'node:crypto'
 import { unlink } from 'node:fs/promises'
-import Anthropic from '@anthropic-ai/sdk'
 import { q, pool } from '../lib/db.js'
 import { auth } from '../lib/auth.js'
 import { abs, url } from '../lib/files.js'
@@ -9,6 +8,7 @@ import { charge } from '../lib/credits.js'
 import { FORMATS, TEMPLATES, TRANSITIONS } from '../lib/render.js'
 import { kick, liveProgress, MUSIC } from '../lib/queue.js'
 import { brandFor } from './account.js'
+import { chat, aiEnabled, limit, LANGUAGES } from '../lib/ai.js'
 
 const r = Router()
 const MAX_PHOTOS = 25
@@ -18,14 +18,14 @@ const renderOut = (x) => ({ id: x.id, format: x.format, status: x.status, progre
 const videoOut = (v, photos = [], renders = []) => ({
   id: v.id, slug: v.slug, title: v.title, price: v.price, location: v.location, beds: v.beds, baths: v.baths, area: v.area, highlights: v.highlights, caption: v.caption,
   template: v.template, seconds: v.seconds, transition: v.transition, music: v.music, captions: v.captions, views: v.views, createdAt: v.created_at, updatedAt: v.updated_at,
-  photos: photos.map((p) => ({ assetId: p.asset_id, caption: p.caption || '', url: url(p.path), thumb: url(p.thumb || p.path) })),
+  photos: photos.map((p) => ({ assetId: p.asset_id, caption: p.caption || '', url: url(p.path), thumb: url(p.thumb || p.path), ai: p.ai || null, checks: p.stats || null, phash: p.phash || null })),
   renders: renders.map(renderOut),
 })
 
-async function load(id, userId) {
+export async function load(id, userId) {
   const v = (await q('SELECT * FROM videos WHERE id = $1 AND user_id = $2', [id, userId])).rows[0]
   if (!v) return null
-  const photos = (await q('SELECT vp.asset_id, vp.caption, a.path, a.thumb FROM video_photos vp JOIN assets a ON a.id = vp.asset_id WHERE vp.video_id = $1 ORDER BY vp.position', [id])).rows
+  const photos = (await q('SELECT vp.asset_id, vp.caption, a.path, a.thumb, a.ai, a.stats, a.phash FROM video_photos vp JOIN assets a ON a.id = vp.asset_id WHERE vp.video_id = $1 ORDER BY vp.position', [id])).rows
   const renders = (await q('SELECT * FROM renders WHERE video_id = $1 ORDER BY id DESC', [id])).rows
   return videoOut(v, photos, renders)
 }
@@ -81,7 +81,9 @@ r.get('/meta', (_q, res) => res.json({
   templates: Object.entries(TEMPLATES).map(([id, t]) => ({ id, label: t.label, seconds: t.seconds, transition: t.transition })),
   transitions: TRANSITIONS,
   music: Object.entries(MUSIC).map(([id, label]) => ({ id, label, url: `/api/music/${id}` })),
-  captionAI: !!process.env.ANTHROPIC_API_KEY,
+  ai: aiEnabled(),
+  captionAI: aiEnabled(), // older clients
+  languages: Object.entries(LANGUAGES).map(([id, label]) => ({ id, label })),
   maxPhotos: MAX_PHOTOS,
 }))
 
@@ -176,36 +178,31 @@ r.get('/download/:slug/:id', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-// ---------- AI caption ----------
-const MODEL = process.env.CAPTION_MODEL || 'claude-opus-5-5'
-let client = null
+// ---------- AI caption (DeepSeek) ----------
 r.post('/videos/:id/caption', auth, async (req, res, next) => {
   try {
-    if (!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ error: 'AI captions aren’t connected yet: add ANTHROPIC_API_KEY to server/.env. You can still write your own caption.' })
+    if (!aiEnabled()) return res.status(503).json({ error: 'AI captions aren’t connected yet: the server has no DeepSeek API key. You can still write your own caption.' })
     const v = await load(req.params.id, req.userId)
     if (!v) return res.status(404).json({ error: 'Video not found' })
+    limit(req.userId, 'text')
     const brand = await brandFor(req.userId)
     const tone = ['friendly', 'premium', 'short'].includes(req.body?.tone) ? req.body.tone : 'friendly'
-    client ||= new Anthropic()
+    const lang = req.body?.lang in LANGUAGES ? req.body.lang : 'en'
     const facts = [
       `Title: ${v.title}`, v.price && `Price: ${v.price}`, v.location && `Location: ${v.location}`, v.beds && `Bedrooms: ${v.beds}`, v.baths && `Bathrooms: ${v.baths}`, v.area && `Area: ${v.area}`,
       v.highlights && `Highlights from the agent: ${v.highlights}`, v.photos.some((p) => p.caption) && `Rooms shown: ${v.photos.map((p) => p.caption).filter(Boolean).join(', ')}`,
       brand.agentName && `Agent: ${brand.agentName}${brand.brokerage ? `, ${brand.brokerage}` : ''}`, brand.phone && `Contact: ${brand.phone}`,
     ].filter(Boolean).join('\n')
-    const response = await client.beta.messages.create({
-      model: MODEL, max_tokens: 1500,
+    const caption = await chat({
       system: `You write captions for real-estate listing videos that agents send to clients on WhatsApp and post on Instagram.
 Write in plain text (WhatsApp formatting like *bold* is fine, no markdown headings). Use only the facts given; never invent amenities, prices, distances or legal claims.
 Tone: ${tone === 'premium' ? 'polished and premium' : tone === 'short' ? 'very short, 2-3 lines' : 'warm and friendly'}.
+Language: write the caption in ${LANGUAGES[lang]}${lang === 'en' ? '' : ' using its native script; keep the price, numbers, phone number and hashtags as given (hashtags in English)'}.
 Structure: a one-line hook, 2-4 short lines of key facts (emoji bullets are fine), a call to action to message the agent for a visit, then 5-8 relevant hashtags on the last line.
 Return only the caption.`,
-      messages: [{ role: 'user', content: facts }],
-      output_config: { effort: 'low' },
-      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      user: facts, maxTokens: 1500,
     })
-    if (response.stop_reason === 'refusal') return res.status(422).json({ error: 'The caption couldn’t be written for this listing. Try editing the details.' })
-    const caption = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim()
-    res.json({ caption })
+    res.json({ caption: String(caption).slice(0, 2000) })
   } catch (e) { next(e) }
 })
 

@@ -77,3 +77,7 @@ CREATE TABLE IF NOT EXISTS leads (
   kind TEXT NOT NULL DEFAULT 'whatsapp_click',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- AI room analysis (cached per photo) and free local photo checks
+ALTER TABLE assets ADD COLUMN IF NOT EXISTS ai JSONB;
+ALTER TABLE assets ADD COLUMN IF NOT EXISTS phash TEXT;
+ALTER TABLE assets ADD COLUMN IF NOT EXISTS stats JSONB;
