@@ -10,6 +10,8 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: MALLOC_ARENA_MAX
+        value: "2"
       - key: DATABASE_URL
         fromDatabase:
           name: walkthru-db

@@ -1,11 +1,15 @@
 // Walkthru render engine: listing photos -> WhatsApp-ready MP4 (H.264 + AAC, faststart, < 16 MB).
 // Each photo becomes a camera-move clip (zoompan), captions are SVG -> PNG overlays (sharp),
 // clips are joined with xfade, and an agent end card closes the video.
-import { spawn } from 'node:child_process'
-import { mkdir, rm, stat } from 'node:fs/promises'
+import { spawn, fork } from 'node:child_process'
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import ffmpegPath from 'ffmpeg-static'
+
+// Small instances (512 MB): no libvips cache, one worker thread.
+sharp.cache(false)
+sharp.concurrency(1)
 
 export const FORMATS = {
   '9:16': { w: 1080, h: 1920, label: 'Vertical · Reels, Status, Shorts' },
@@ -159,18 +163,12 @@ function run(args, totalSec, onProgress) {
  * @param {string} o.workDir  scratch folder (removed afterwards)
  * @param {string} o.outFile  .mp4 path; a poster .jpg is written next to it
  */
-export async function renderVideo(o, onProgress) {
+// 1. Prepare stills at 2x output size (smooth sub-pixel motion) and caption overlays.
+export async function prepareStills(o) {
   const fmt = FORMATS[o.format] || FORMATS['9:16']
   const tpl = TEMPLATES[o.template] || TEMPLATES.classic
   const { w, h } = fmt
-  const secs = Math.min(6, Math.max(1.5, Number(o.seconds) || tpl.seconds))
-  const tr = TRANSITIONS.includes(o.transition) ? o.transition : tpl.transition
-  const T = Math.min(tpl.tDur, secs / 3)
-  const endSecs = 3.5
-  await mkdir(o.workDir, { recursive: true })
   const logo = await logoTag(o.brand.logoPath, Math.round(90 * Math.min(w, h) / 1080))
-
-  // 1. Prepare stills at 2x output size (smooth sub-pixel motion) and caption overlays.
   const U = 2
   const inputs = []
   for (let i = 0; i < o.photos.length; i++) {
@@ -182,40 +180,86 @@ export async function renderVideo(o, onProgress) {
   }
   const end = path.join(o.workDir, 'end.jpg')
   await sharp(await endCard({ w, h, listing: o.listing, brand: o.brand, tpl, logo, cover: o.photos[0].path })).resize(w * U, h * U).toFile(end)
+  return { inputs, end }
+}
 
-  // 2. Build one filter graph.
-  const args = ['-y', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-nostats']
-  const filters = []
+function prepInChild(o) {
+  return new Promise((resolve, reject) => {
+    const child = fork(new URL('./prep-worker.js', import.meta.url), { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] })
+    let done = false
+    child.on('message', (m) => { done = true; m.ok ? resolve(m.result) : reject(new Error(m.error)) })
+    child.on('error', reject)
+    child.on('exit', (code) => { if (!done) reject(new Error(`Photo preparation stopped (exit ${code})`)) })
+    child.send(o)
+  })
+}
+
+export async function renderVideo(o, onProgress) {
+  const fmt = FORMATS[o.format] || FORMATS['9:16']
+  const tpl = TEMPLATES[o.template] || TEMPLATES.classic
+  const { w, h } = fmt
+  const secs = Math.min(6, Math.max(1.5, Number(o.seconds) || tpl.seconds))
+  const tr = TRANSITIONS.includes(o.transition) ? o.transition : tpl.transition
+  const T = Math.min(tpl.tDur, secs / 3)
+  const endSecs = 3.5
+  await mkdir(o.workDir, { recursive: true })
+
+  // 1. Stills + overlays are made in a short-lived child process: libvips memory is handed back
+  //    to the OS when it exits, instead of staying in this process while ffmpeg runs.
+  const { inputs, end } = await prepInChild(o)
+
+  // 2. Render each shot to its own short clip, one ffmpeg at a time. A single graph over every
+  //    2x still needs ~1.5 GB; shot-by-shot keeps peak memory well under a 512 MB instance.
   const clips = [...inputs.map((x) => ({ ...x, secs })), { still: end, ovl: null, secs: endSecs }]
-  let idx = 0
-  clips.forEach((c, i) => {
-    args.push('-i', c.still); const si = idx++
-    let oi = null
-    if (c.ovl) { args.push('-loop', '1', '-t', String(c.secs), '-framerate', String(FPS), '-i', c.ovl); oi = idx++ }
+  const total = clips.reduce((a, c) => a + c.secs, 0) - T * (clips.length - 1)
+  const LOW = ['-threads', '2', '-filter_threads', '1']
+  const INTRA = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-g', '1', '-pix_fmt', 'yuv420p', '-threads', '2']
+  const clipShare = 0.6 // progress: shots 0..0.6, final assembly 0.6..1
+  const shotFiles = []
+  for (let i = 0; i < clips.length; i++) {
+    const c = clips[i]
     const frames = Math.round(c.secs * FPS)
     const m = zoompanExpr(c.ovl ? MOVES[i % MOVES.length] : 'in', frames)
     const zp = c.ovl ? m : { z: `1+0.04*(1-cos(PI*on/${frames}))/2`, x: m.x, y: m.y }
-    filters.push(`[${si}:v]zoompan=z='${zp.z}':x='${zp.x}':y='${zp.y}':d=${frames}:s=${w}x${h}:fps=${FPS},setsar=1,format=yuv420p[z${i}]`)
-    if (oi !== null) {
+    const a = ['-y', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-nostats', '-filter_threads', '1', '-i', c.still]
+    let f = `[0:v]zoompan=z='${zp.z}':x='${zp.x}':y='${zp.y}':d=${frames}:s=${w}x${h}:fps=${FPS},setsar=1,format=yuv420p`
+    if (c.ovl) {
+      a.push('-loop', '1', '-t', String(c.secs), '-framerate', String(FPS), '-i', c.ovl)
       // caption slides in shortly after the shot starts
-      filters.push(`[${oi}:v]format=rgba,fade=in:st=${(i === 0 ? 0.25 : 0.35).toFixed(2)}:d=0.5:alpha=1[ov${i}]`)
-      filters.push(`[z${i}][ov${i}]overlay=0:0:format=auto,format=yuv420p[c${i}]`)
-    } else filters.push(`[z${i}]null[c${i}]`)
-  })
-  let prev = 'c0'
-  let offset = clips[0].secs - T
-  for (let i = 1; i < clips.length; i++) {
-    const out = i === clips.length - 1 ? 'vout' : `x${i}`
-    filters.push(`[${prev}][c${i}]xfade=transition=${i === clips.length - 1 ? 'fade' : tr}:duration=${T.toFixed(2)}:offset=${offset.toFixed(3)}[${out}]`)
-    prev = out
-    offset += clips[i].secs - T
+      f += `[z];[1:v]format=rgba,fade=in:st=${(i === 0 ? 0.25 : 0.35).toFixed(2)}:d=0.5:alpha=1[ov];[z][ov]overlay=0:0:format=auto,format=yuv420p`
+    }
+    const shot = path.join(o.workDir, `s${i}.mp4`)
+    a.push('-filter_complex', `${f}[v]`, '-map', '[v]', ...INTRA, '-r', String(FPS), '-t', c.secs.toFixed(3), shot)
+    await run(a, c.secs, (p) => onProgress?.(clipShare * (i + p) / clips.length))
+    shotFiles.push(shot)
   }
-  const total = clips.reduce((a, c) => a + c.secs, 0) - T * (clips.length - 1)
-  filters.push(`[vout]fade=in:st=0:d=0.4[vfinal]`)
+
+  // 3. Cut the shots into bodies and two-shot transition pieces, then play them back to back.
+  //    xfade over every shot at once buffers whole streams (>1 GB); a piece at a time stays small.
+  //    Shots are all-intra, so the concat inpoint/outpoint cuts are frame exact.
+  const list = []
+  for (let i = 0; i < clips.length; i++) {
+    const inp = i === 0 ? 0 : T
+    const outp = clips[i].secs - (i === clips.length - 1 ? 0 : T)
+    list.push(`file '${shotFiles[i]}'`, `inpoint ${inp.toFixed(3)}`, `outpoint ${outp.toFixed(3)}`)
+    if (i === clips.length - 1) break
+    const piece = path.join(o.workDir, `t${i}.mp4`)
+    await run(['-y', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-nostats', ...LOW,
+      '-threads', '1', '-ss', outp.toFixed(3), '-t', T.toFixed(3), '-i', shotFiles[i], '-threads', '1', '-t', T.toFixed(3), '-i', shotFiles[i + 1],
+      '-filter_complex', `[0:v]trim=duration=${T.toFixed(3)},setpts=PTS-STARTPTS,fps=${FPS}[a];[1:v]trim=duration=${T.toFixed(3)},setpts=PTS-STARTPTS,fps=${FPS}[b];[a][b]xfade=transition=${i === clips.length - 2 ? 'fade' : tr}:duration=${T.toFixed(2)}:offset=0,format=yuv420p[v]`,
+      '-map', '[v]', ...INTRA, '-t', T.toFixed(3), piece], T)
+    list.push(`file '${piece}'`)
+  }
+  const listFile = path.join(o.workDir, 'list.txt')
+  await writeFile(listFile, list.join('\n') + '\n')
+
+  const args = ['-y', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-nostats', '-filter_threads', '1', '-threads', '1', '-f', 'concat', '-safe', '0', '-i', listFile]
+  const filters = ['[0:v]fade=in:st=0:d=0.4[vfinal]']
+  let idx = 1
 
   let audio = null
   if (o.music) {
-    args.push('-stream_loop', '-1', '-i', o.music); audio = idx++
+    args.push('-threads', '1', '-stream_loop', '-1', '-i', o.music); audio = idx++
     filters.push(`[${audio}:a]atrim=0:${total.toFixed(3)},asetpts=N/SR/TB,afade=t=in:st=0:d=0.8,afade=t=out:st=${Math.max(0, total - 2).toFixed(3)}:d=2,volume=0.9[aout]`)
   }
 
@@ -226,11 +270,12 @@ export async function renderVideo(o, onProgress) {
   args.push('-filter_complex', filters.join(';'), '-map', '[vfinal]')
   if (audio !== null) args.push('-map', '[aout]', '-c:a', 'aac', '-b:a', `${audioKbps}k`, '-ac', '2', '-ar', '44100')
   args.push('-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-level', '4.1', '-pix_fmt', 'yuv420p',
-    '-b:v', `${vKbps}k`, '-maxrate', `${Math.round(vKbps * 1.25)}k`, '-bufsize', `${vKbps * 2}k`,
+    '-b:v', `${vKbps}k`, '-maxrate', `${Math.round(vKbps * 1.25)}k`, '-bufsize', `${vKbps * 2}k`, '-threads', '2', '-x264-params', 'rc-lookahead=10',
     '-r', String(FPS), '-t', total.toFixed(3), '-movflags', '+faststart', o.outFile)
+  const final = (p) => onProgress?.(clipShare + (1 - clipShare) * p)
 
   try {
-    await run(args, total, onProgress)
+    await run(args, total, final)
     const poster = o.outFile.replace(/\.mp4$/, '.jpg')
     await run(['-y', '-hide_banner', '-loglevel', 'error', '-ss', String(Math.min(1.4, secs * 0.6)), '-i', o.outFile, '-frames:v', '1', '-q:v', '3', poster], 1)
     const { size } = await stat(o.outFile)
