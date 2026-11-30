@@ -4,3 +4,4 @@ dist
 .vercel
 .work
 server/uploads/
+.render-api.sh
