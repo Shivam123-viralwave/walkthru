@@ -62,4 +62,6 @@ export function limit(userId, kind, n = 1) {
   hits.set(key, list)
 }
 
-export const LANGUAGES = { en: 'English', hi: 'Hindi', mr: 'Marathi', gu: 'Gujarati', ta: 'Tamil', te: 'Telugu', kn: 'Kannada', bn: 'Bengali', pa: 'Punjabi', ml: 'Malayalam' }
+export const LANGUAGES = { en: 'English', hinglish: 'Hinglish', hi: 'Hindi', mr: 'Marathi', gu: 'Gujarati', ta: 'Tamil', te: 'Telugu', kn: 'Kannada', bn: 'Bengali', pa: 'Punjabi', ml: 'Malayalam' }
+// How each caption language must be written (models drift into Latin letters without this).
+export const SCRIPTS = { hinglish: 'Hindi written in English (Latin) letters, the way people text on WhatsApp', hi: 'Hindi in Devanagari script', mr: 'Marathi in Devanagari script', gu: 'Gujarati in Gujarati script', ta: 'Tamil in Tamil script', te: 'Telugu in Telugu script', kn: 'Kannada in Kannada script', bn: 'Bengali in Bengali script', pa: 'Punjabi in Gurmukhi script', ml: 'Malayalam in Malayalam script' }

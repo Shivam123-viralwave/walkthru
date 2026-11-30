@@ -8,7 +8,7 @@ import { charge } from '../lib/credits.js'
 import { FORMATS, TEMPLATES, TRANSITIONS } from '../lib/render.js'
 import { kick, liveProgress, MUSIC } from '../lib/queue.js'
 import { brandFor } from './account.js'
-import { chat, aiEnabled, limit, LANGUAGES } from '../lib/ai.js'
+import { chat, aiEnabled, limit, LANGUAGES, SCRIPTS } from '../lib/ai.js'
 
 const r = Router()
 const MAX_PHOTOS = 25
@@ -197,7 +197,7 @@ r.post('/videos/:id/caption', auth, async (req, res, next) => {
       system: `You write captions for real-estate listing videos that agents send to clients on WhatsApp and post on Instagram.
 Write in plain text (WhatsApp formatting like *bold* is fine, no markdown headings). Use only the facts given; never invent amenities, prices, distances or legal claims.
 Tone: ${tone === 'premium' ? 'polished and premium' : tone === 'short' ? 'very short, 2-3 lines' : 'warm and friendly'}.
-Language: write the caption in ${LANGUAGES[lang]}${lang === 'en' ? '' : ' using its native script; keep the price, numbers, phone number and hashtags as given (hashtags in English)'}.
+Language: ${lang === 'en' ? 'English.' : `write every sentence in ${SCRIPTS[lang]}. Keep the price, numbers, phone number, place names and hashtags as given (hashtags in English letters).`}
 Structure: a one-line hook, 2-4 short lines of key facts (emoji bullets are fine), a call to action to message the agent for a visit, then 5-8 relevant hashtags on the last line.
 Return only the caption.`,
       user: facts, maxTokens: 1500,
