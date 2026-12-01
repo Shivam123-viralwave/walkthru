@@ -1,36 +1,15 @@
 import { Router } from 'express'
 import bcrypt from 'bcryptjs'
 import { q } from '../lib/db.js'
-import { auth, sign } from '../lib/auth.js'
+import { auth } from '../lib/auth.js'
 import { url } from '../lib/files.js'
 
 const r = Router()
-const FREE = Number(process.env.FREE_CREDITS || 3)
-const emailOk = (e) => /^\S+@\S+\.\S+$/.test(e || '')
 export const pub = (u) => ({ id: u.id, name: u.name, email: u.email, credits: u.credits, plan: u.plan, createdAt: u.created_at })
 
-r.post('/auth/register', async (req, res, next) => {
-  try {
-    const { name, email, password } = req.body || {}
-    if (!name?.trim() || !emailOk(email)) return res.status(400).json({ error: 'Enter your name and a valid email' })
-    if (!password || password.length < 8) return res.status(400).json({ error: 'Use a password with at least 8 characters' })
-    const { rows } = await q('INSERT INTO users (name, email, password_hash, credits) VALUES ($1,$2,$3,$4) ON CONFLICT (email) DO NOTHING RETURNING *',
-      [name.trim(), email.toLowerCase(), await bcrypt.hash(password, 10), FREE])
-    if (!rows[0]) return res.status(409).json({ error: 'An account with this email already exists. Log in instead.' })
-    await q('INSERT INTO credit_tx (user_id, amount, reason) VALUES ($1,$2,$3)', [rows[0].id, FREE, 'Free videos to get started'])
-    await q('INSERT INTO brand_kits (user_id, agent_name) VALUES ($1,$2) ON CONFLICT DO NOTHING', [rows[0].id, name.trim()])
-    res.status(201).json({ token: sign(rows[0]), user: pub(rows[0]) })
-  } catch (e) { next(e) }
-})
-
-r.post('/auth/login', async (req, res, next) => {
-  try {
-    const { email, password } = req.body || {}
-    const { rows } = await q('SELECT * FROM users WHERE email = $1', [(email || '').toLowerCase()])
-    if (!rows[0] || !(await bcrypt.compare(password || '', rows[0].password_hash))) return res.status(401).json({ error: 'That email and password don’t match an account' })
-    res.json({ token: sign(rows[0]), user: pub(rows[0]) })
-  } catch (e) { next(e) }
-})
+// Sign-in is closed: the site only takes demo requests (see routes/demo.js).
+const CLOSED = { error: 'Sign-in is closed. Request a demo instead.' }
+r.post(['/auth/register', '/auth/login'], (_req, res) => res.status(410).json(CLOSED))
 
 r.get('/auth/me', auth, async (req, res, next) => {
   try {

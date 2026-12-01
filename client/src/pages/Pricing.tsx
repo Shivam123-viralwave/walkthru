@@ -19,7 +19,7 @@ export default function Pricing() {
           <div className="mx-auto max-w-2xl text-center">
             <Eyebrow>Pricing</Eyebrow>
             <h1 className="text-[clamp(2.5rem,5.6vw,4.5rem)] font-medium leading-[1]">One video per listing, without the shoot day.</h1>
-            <p className="mt-5 text-lg text-muted-foreground">Start free. Pick a plan when you are making videos every week.</p>
+            <p className="mt-5 text-lg text-muted-foreground">Request a demo and we’ll help you pick the plan that fits how many listings you shoot.</p>
             <div role="radiogroup" aria-label="Billing period" className="mt-8 inline-flex rounded-full border border-border bg-card p-1 text-sm font-medium">
               {[[false, 'Monthly'], [true, 'Yearly · save 20%']].map(([v, l]) => (
                 <button key={String(v)} role="radio" aria-checked={yearly === v} onClick={() => setYearly(v as boolean)} className={cn('h-10 rounded-full px-5 transition-colors', yearly === v ? 'bg-ink text-white' : 'text-muted-foreground hover:text-foreground')}>{l as string}</button>
@@ -44,9 +44,7 @@ export default function Pricing() {
                     {p.features.map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 size-4 flex-none text-sage" />{f}</li>)}
                   </ul>
                   <div className="mt-auto pt-8">
-                    {p.id === 'free'
-                      ? <Link to="/register" className={cn(buttonVariants(), 'h-11 w-full rounded-xl')}>Start free</Link>
-                      : <button disabled className={cn(buttonVariants({ variant: 'outline' }), 'h-11 w-full rounded-xl')}>{p.id === 'agency' ? 'Contact sales' : `Choose ${p.name}`}</button>}
+                    <Link to="/demo" className={cn(buttonVariants(p.id === 'free' ? {} : { variant: 'outline' }), 'h-11 w-full rounded-xl')}>Request a demo</Link>
                   </div>
                 </article>
               )

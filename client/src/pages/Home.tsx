@@ -39,11 +39,11 @@ function Hero() {
             Walkthru turns the photos you already have into a short property tour — camera moves, price, rooms, music and your number — ready to send to clients in minutes.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link to="/register" className={cn(buttonVariants(), 'h-12 rounded-xl px-6 text-base')}>Make a free video <ArrowRight /></Link>
+            <Link to="/demo" className={cn(buttonVariants(), 'h-12 rounded-xl px-6 text-base')}>Request a demo <ArrowRight /></Link>
             <a href="#examples" className={cn(buttonVariants({ variant: 'outline' }), 'h-12 rounded-xl bg-card px-6 text-base')}><Play /> Watch examples</a>
           </div>
           <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
-            {['3 free videos, no card', 'MP4 under 16 MB', 'Vertical, square & wide'].map((t) => <li key={t} className="flex items-center gap-1.5"><Check className="size-4 text-sage" />{t}</li>)}
+            {['Free 15-minute demo', 'MP4 under 16 MB', 'Vertical, square & wide'].map((t) => <li key={t} className="flex items-center gap-1.5"><Check className="size-4 text-sage" />{t}</li>)}
           </ul>
         </div>
 

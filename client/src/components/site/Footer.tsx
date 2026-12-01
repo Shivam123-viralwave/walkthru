@@ -4,7 +4,7 @@ import { Logo } from './Logo'
 const COLS: [string, [string, string][]][] = [
   ['Product', [['/#how', 'How it works'], ['/#features', 'Features'], ['/#examples', 'Examples'], ['/pricing', 'Pricing']]],
   ['Who it’s for', [['/for/agents', 'Agents & brokers'], ['/for/photographers', 'Property photographers'], ['/for/agencies', 'Agencies & builders']]],
-  ['Help', [['/#faq', 'FAQ'], ['/register', 'Create an account'], ['/login', 'Log in']]],
+  ['Help', [['/#faq', 'FAQ'], ['/demo', 'Request a demo']]],
 ]
 
 export function Footer() {

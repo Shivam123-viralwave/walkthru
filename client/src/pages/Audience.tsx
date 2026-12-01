@@ -20,7 +20,7 @@ export default function Audience() {
             <h1 className="text-[clamp(2.5rem,5.6vw,4.5rem)] font-medium leading-[1]">{a.hero}</h1>
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-muted-foreground">{a.sub}</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link to="/register" className={cn(buttonVariants(), 'h-12 rounded-xl px-6 text-base')}>Make a free video <ArrowRight /></Link>
+              <Link to="/demo" className={cn(buttonVariants(), 'h-12 rounded-xl px-6 text-base')}>Request a demo <ArrowRight /></Link>
               <Link to="/pricing" className={cn(buttonVariants({ variant: 'outline' }), 'h-12 rounded-xl bg-card px-6 text-base')}>Pricing</Link>
             </div>
           </div>

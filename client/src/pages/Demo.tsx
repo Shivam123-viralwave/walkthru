@@ -12,7 +12,7 @@ export default function Demo() {
     <section className="py-16 md:py-24">
       <div className="mx-auto grid max-w-[1200px] items-start gap-14 px-4 sm:px-6 lg:grid-cols-[0.9fr_1.1fr]">
         <div>
-          <h1 className="text-[clamp(2.5rem,5vw,4rem)] font-semibold leading-[1.02]">Book a demo</h1>
+          <h1 className="text-[clamp(2.5rem,5vw,4rem)] font-semibold leading-[1.02]">Request a demo</h1>
           <p className="mt-6 max-w-md text-lg text-muted-foreground">Tell us how to reach you and we’ll show you how Walkthru turns property photos into videos buyers actually watch.</p>
           <ul className="mt-8 space-y-4">
             {POINTS.map(([Icon, t]) => <li key={t} className="flex items-start gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Icon className="size-[18px]" /></span><span className="pt-1.5">{t}</span></li>)}
