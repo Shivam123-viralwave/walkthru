@@ -20,10 +20,14 @@ export function Header() {
         </nav>
         <div className="flex items-center gap-1.5">
           {user ? (
-            <Link to="/app" className={cn(buttonVariants(), 'h-10 rounded-xl px-4')}>My videos</Link>
+            <>
+              <Link to="/demo" className={cn(buttonVariants({ variant: 'outline' }), 'hidden h-10 rounded-xl px-4 lg:inline-flex')}>Book a demo</Link>
+              <Link to="/app" className={cn(buttonVariants(), 'h-10 rounded-xl px-4')}>My videos</Link>
+            </>
           ) : (
             <>
               <Link to="/login" className={cn(buttonVariants({ variant: 'ghost' }), 'hidden h-10 rounded-xl px-4 sm:inline-flex')}>Log in</Link>
+              <Link to="/demo" className={cn(buttonVariants({ variant: 'outline' }), 'hidden h-10 rounded-xl px-4 lg:inline-flex')}>Book a demo</Link>
               <Link to="/register" className={cn(buttonVariants(), 'h-10 rounded-xl px-4')}>Make a free video</Link>
             </>
           )}
@@ -35,6 +39,7 @@ export function Header() {
               <nav className="mt-6 flex flex-col gap-1">
                 {NAV.map(([to, l]) => <a key={to} href={to} className={cn(link, 'py-3 text-base')}>{l}</a>)}
                 <a href="/for/agencies" className={cn(link, 'py-3 text-base')}>For agencies</a>
+                <a href="/demo" className={cn(link, 'py-3 text-base')}>Book a demo</a>
                 {!user && <a href="/login" className={cn(link, 'py-3 text-base')}>Log in</a>}
               </nav>
             </SheetContent>

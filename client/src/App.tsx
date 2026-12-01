@@ -5,6 +5,7 @@ import { Footer } from '@/components/site/Footer'
 import { AppShell } from '@/components/app/AppShell'
 import Home from '@/pages/Home'
 const Pricing = lazy(() => import('@/pages/Pricing'))
+const Demo = lazy(() => import('@/pages/Demo'))
 const Audience = lazy(() => import('@/pages/Audience'))
 const PhotoCredits = lazy(() => import('@/pages/PhotoCredits'))
 const Auth = lazy(() => import('@/pages/Auth'))
@@ -38,6 +39,7 @@ export default function App() {
       <Route element={<SiteShell />}>
         <Route index element={<Home />} />
         <Route path="pricing" element={<Pricing />} />
+        <Route path="demo" element={<Demo />} />
         <Route path="for/:who" element={<Audience />} />
         <Route path="credits-photos" element={<PhotoCredits />} />
       </Route>

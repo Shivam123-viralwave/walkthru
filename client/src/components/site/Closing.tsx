@@ -12,7 +12,7 @@ export function Closing({ title = 'Your next listing deserves a video.', sub = '
         <p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground">{sub}</p>
         <div className="mt-9 flex flex-wrap justify-center gap-3">
           <Link to="/register" className={cn(buttonVariants(), 'h-12 rounded-xl px-6 text-base')}>Make a free video <ArrowRight /></Link>
-          <Link to="/pricing" className={cn(buttonVariants({ variant: 'outline' }), 'h-12 rounded-xl px-6 text-base')}>See pricing</Link>
+          <Link to="/demo" className={cn(buttonVariants({ variant: 'outline' }), 'h-12 rounded-xl px-6 text-base')}>Book a demo</Link>
         </div>
         <ul className="mt-7 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
           {['3 free videos', 'No card needed', 'MP4 that plays in WhatsApp'].map((b) => <li key={b} className="flex items-center gap-1.5"><Check className="size-4 text-brand" />{b}</li>)}
